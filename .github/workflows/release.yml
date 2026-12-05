@@ -1,0 +1,40 @@
+name: Build and Release
+
+# Runs automatically on every push to main (and can be run by hand from the Actions tab).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --workspace
+
+      - name: Package launcher + checksum
+        shell: pwsh
+        run: |
+          Compress-Archive -Path target/release/launcher.exe -DestinationPath launcher-windows-x64.zip
+          $hash = (Get-FileHash launcher-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Path launcher-windows-x64.zip.sha256 -Value $hash
+          Copy-Item target/release/bootstrapper.exe Zeph.exe
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Zeph v0.1.${{ github.run_number }}
+          make_latest: true
+          files: |
+            Zeph.exe
+            launcher-windows-x64.zip
+            launcher-windows-x64.zip.sha256
